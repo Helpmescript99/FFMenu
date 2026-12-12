@@ -1,5 +1,5 @@
 TARGET := iphone:clang:latest:14.0
-ARCHS := arm64 arm64e
+ARCHS := arm64
 LIBRARY_NAME = FreeFireMenu
 FreeFireMenu_FILES = Tweak.xm ModMenu.m
 FreeFireMenu_CFLAGS = -fobjc-arc
