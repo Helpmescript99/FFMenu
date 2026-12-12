@@ -1,0 +1,9 @@
+Package: com.sherhad.ffmenu
+Name: FFMenu
+Version: 1.0
+Architecture: iphoneos-arm
+Description: Free Fire Menu by Sherhad
+Maintainer: Sherhad
+Author: Sherhad
+Section: Tweaks
+Depends: mobilesubstrate
