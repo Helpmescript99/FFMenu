@@ -1,10 +1,4 @@
 #import "ModMenu.h"
-#import <sys/ptrace.h>
-
-// Basic PT_DENY_ATTACH bypass to stop anti-cheat from blocking us
-int ptrace(int request, pid_t pid, caddr_t addr, int data) {
-    return 0; 
-}
 
 __attribute__((constructor))
 static void FFMenuInit(void) {
