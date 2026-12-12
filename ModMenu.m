@@ -20,11 +20,20 @@ bool FF_AntiBan = false;
     return shared;
 }
 
-- (UIWindowScene *)activeScene {
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if ([scene isKindOfClass:[UIWindowScene class]] && scene.activationState == UISceneActivationStateForegroundActive) return (UIWindowScene *)scene;
+- (UIWindow *)getWindow {
+    UIWindow *window = nil;
+    if (@available(iOS 13.0, *)) {
+        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if ([scene isKindOfClass:[UIWindowScene class]] && scene.activationState == UISceneActivationStateForegroundActive) {
+                window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+                break;
+            }
+        }
     }
-    return nil;
+    if (!window) {
+        window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+    }
+    return window;
 }
 
 - (UIView *)createGlassPanel:(CGRect)frame {
@@ -60,13 +69,8 @@ bool FF_AntiBan = false;
 
 - (void)show {
     if (_window) { _window.hidden = NO; return; }
-    UIWindowScene *scene = [self activeScene];
-    if (!scene) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self show]; });
-        return;
-    }
     
-    _window = [[UIWindow alloc] initWithWindowScene:scene];
+    _window = [self getWindow];
     _window.windowLevel = UIWindowLevelAlert + 1;
     _window.backgroundColor = UIColor.clearColor;
     
