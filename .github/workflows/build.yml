@@ -11,8 +11,10 @@ jobs:
         run: |
           make clean
           make
+          mkdir -p output
+          find .theos -name "*.dylib" -exec cp {} output/ \;
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: FFMenu-Dylib
-          path: "**/*.dylib"
+          path: output/*.dylib
