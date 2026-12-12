@@ -7,46 +7,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: Setup Theos
         uses: Randomblock1/theos-action@v1
-      - name: Install dpkg
-        run: brew install dpkg
-      - name: Compile Tweak
+      - name: Compile
         run: |
           make clean
           make
-      - name: Package .deb
+      - name: Output Dylib
         run: |
-          mkdir -p layout/DEBIAN
-          mkdir -p layout/Library/MobileSubstrate/DynamicLibraries
-          
-          # Copy the compiled dylib
-          cp .theos/obj/arm64/FreeFireMenu.dylib layout/Library/MobileSubstrate/DynamicLibraries/
-          
-          # Create the control file
-          cat <<EOF > layout/DEBIAN/control
-          Package: com.sherhad.ffmenu
-          Name: FFMenu
-          Version: 1.0
-          Architecture: iphoneos-arm
-          Description: Free Fire Menu by Sherhad
-          Maintainer: Sherhad
-          Author: Sherhad
-          Section: Tweaks
-          Depends: mobilesubstrate
-          EOF
-          
-          # Create the filter plist so it loads for Free Fire
-          cat <<EOF > layout/Library/MobileSubstrate/DynamicLibraries/FFMenu.plist
-          {
-              Filter = {
-                  Bundles = ( "com.dts.freefire", "com.dts.freefiremax" );
-              };
-          }
-          EOF
-          
-          # Build the deb
-          dpkg-deb -b layout FFMenu.deb
+          mkdir -p output
+          cp .theos/obj/arm64/FreeFireMenu.dylib output/
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FFMenu-Deb
-          path: FFMenu.deb
+          name: FFMenu-Dylib
+          path: output/*.dylib
