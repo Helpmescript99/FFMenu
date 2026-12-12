@@ -7,12 +7,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Setup Theos
         uses: Randomblock1/theos-action@v1
-      - name: Build
+      - name: Build and Sign
         run: |
           make clean
           make
+          ldid -S .theos/obj/arm64/FreeFireMenu.dylib
           mkdir -p output
-          find .theos -name "*.dylib" -exec cp {} output/ \;
+          cp .theos/obj/arm64/FreeFireMenu.dylib output/
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
