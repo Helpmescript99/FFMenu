@@ -11,7 +11,7 @@ jobs:
         run: |
           make clean
           make
-          ldid -S .theos/obj/arm64/FreeFireMenu.dylib
+          codesign -f -s - .theos/obj/arm64/FreeFireMenu.dylib
           mkdir -p output
           cp .theos/obj/arm64/FreeFireMenu.dylib output/
       - name: Upload Artifact
