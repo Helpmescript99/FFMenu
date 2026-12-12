@@ -7,15 +7,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Setup Theos
         uses: Randomblock1/theos-action@v1
-      - name: Install ldid
-        run: brew install ldid
-      - name: Build and Sign
+      - name: Build
         run: |
           make clean
           make
           mkdir -p output
           find .theos -name "FreeFireMenu.dylib" -exec cp {} output/ \;
-          ldid -S output/FreeFireMenu.dylib
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
