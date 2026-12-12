@@ -1,11 +1,33 @@
 #import "ModMenu.h"
+#import <mach/mach.h>
+#import <mach-o/dyld.h>
+#import <string.h>
+
 bool FF_Aimbot = false;
 bool FF_NoRecoil = false;
 bool FF_ESP = false;
+bool FF_SpeedHack = false;
+bool FF_AntiBan = false;
+
+// Basic Memory Patching Framework
+static uintptr_t ff_base(void) {
+    for (uint32_t i = 0; i < _dyld_image_count(); i++) {
+        const char *name = _dyld_get_image_name(i);
+        if (name && strstr(name, "/FreeFire.app/")) {
+            return (uintptr_t)_dyld_get_image_header(i);
+        }
+    }
+    return 0;
+}
+
+static bool ff_write(uintptr_t addr, const void *data, size_t len) {
+    return vm_write(mach_task_self(), (vm_address_t)addr, (vm_offset_t)data, (mach_msg_type_number_t)len) == KERN_SUCCESS;
+}
 
 @implementation ModMenu {
-    UIWindow *_window; UIView *_panel; UIButton *_fab;
-    UISwitch *_aimSwitch; UISwitch *_recoilSwitch; UISwitch *_espSwitch;
+    UIWindow *_window;
+    UIView *_panel;
+    UIButton *_fab;
     BOOL _panelVisible;
 }
 
@@ -23,16 +45,36 @@ bool FF_ESP = false;
     return nil;
 }
 
-- (UILabel *)labelWithText:(NSString *)text y:(CGFloat)y {
-    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(16, y, 160, 32)];
-    label.text = text; label.textColor = UIColor.whiteColor;
-    label.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+- (UIView *)createGlassPanel {
+    UIView *panel = [[UIView alloc] init];
+    panel.layer.cornerRadius = 18;
+    panel.layer.masksToBounds = YES;
+    panel.layer.borderWidth = 1.0;
+    panel.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.2].CGColor;
+    
+    // Glassmorphism blur
+    UIBlurEffect *blur = [UIBlurEffect effectWithStyle:UIBlurEffectStyleDark];
+    UIVisualEffectView *blurView = [[UIVisualEffectView alloc] initWithEffect:blur];
+    blurView.frame = panel.bounds;
+    blurView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [panel addSubview:blurView];
+    
+    return panel;
+}
+
+- (UILabel *)createLabel:(NSString *)text y:(CGFloat)y {
+    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(20, y, 150, 30)];
+    label.text = text;
+    label.textColor = UIColor.whiteColor;
+    label.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     return label;
 }
 
-- (UISwitch *)switchAtY:(CGFloat)y action:(SEL)action on:(BOOL)on {
-    UISwitch *sw = [[UISwitch alloc] initWithFrame:CGRectMake(200, y, 51, 31)];
-    sw.on = on; [sw addTarget:self action:action forControlEvents:UIControlEventValueChanged];
+- (UISwitch *)createSwitch:(CGFloat)y action:(SEL)action on:(BOOL)on {
+    UISwitch *sw = [[UISwitch alloc] initWithFrame:CGRectMake(180, y, 51, 31)];
+    sw.on = on;
+    sw.onTintColor = [UIColor colorWithRed:0.0 green:0.5 blue:1.0 alpha:1.0]; // iOS Blue
+    [sw addTarget:self action:action forControlEvents:UIControlEventValueChanged];
     return sw;
 }
 
@@ -43,48 +85,91 @@ bool FF_ESP = false;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self show]; });
         return;
     }
+    
     _window = [[UIWindow alloc] initWithWindowScene:scene];
-    _window.windowLevel = UIWindowLevelAlert + 1; _window.backgroundColor = UIColor.clearColor;
-    UIViewController *root = [UIViewController new]; root.view.backgroundColor = UIColor.clearColor;
+    _window.windowLevel = UIWindowLevelAlert + 1;
+    _window.backgroundColor = UIColor.clearColor;
+    
+    UIViewController *root = [UIViewController new];
+    root.view.backgroundColor = UIColor.clearColor;
     _window.rootViewController = root;
 
+    // Floating Button (Glass style)
     _fab = [UIButton buttonWithType:UIButtonTypeSystem];
-    _fab.frame = CGRectMake(20, 120, 56, 56); _fab.layer.cornerRadius = 28;
-    _fab.backgroundColor = [UIColor colorWithRed:0.10 green:0.45 blue:0.90 alpha:0.92];
-    [_fab setTitle:@"FF" forState:UIControlStateNormal]; [_fab setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    _fab.titleLabel.font = [UIFont boldSystemFontOfSize:18];
+    _fab.frame = CGRectMake(20, 100, 60, 60);
+    _fab.layer.cornerRadius = 30;
+    _fab.layer.borderWidth = 1.5;
+    _fab.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.3].CGColor;
+    
+    UIVisualEffectView *fabBlur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+    fabBlur.frame = _fab.bounds;
+    fabBlur.layer.cornerRadius = 30;
+    fabBlur.layer.masksToBounds = YES;
+    fabBlur.userInteractionEnabled = NO;
+    [_fab insertSubview:fabBlur atIndex:0];
+    
+    [_fab setTitle:@"FF" forState:UIControlStateNormal];
+    [_fab setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _fab.titleLabel.font = [UIFont boldSystemFontOfSize:22];
     [_fab addTarget:self action:@selector(togglePanel) forControlEvents:UIControlEventTouchUpInside];
     [root.view addSubview:_fab];
 
-    _panel = [[UIView alloc] initWithFrame:CGRectMake(20, 190, 280, 220)];
-    _panel.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.96]; _panel.layer.cornerRadius = 14;
-    _panel.layer.masksToBounds = YES; _panel.hidden = YES;
+    // Main Menu Panel
+    _panel = [self createGlassPanel];
+    _panel.frame = CGRectMake(20, 180, 260, 320);
+    _panel.hidden = YES;
 
-    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(16, 12, 248, 24)];
-    title.text = @"Free Fire Menu"; title.textColor = UIColor.whiteColor; title.font = [UIFont boldSystemFontOfSize:17];
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(20, 15, 220, 30)];
+    title.text = @"FF MENU";
+    title.textColor = UIColor.whiteColor;
+    title.font = [UIFont boldSystemFontOfSize:20];
     [_panel addSubview:title];
 
-    [_panel addSubview:[self labelWithText:@"Aimbot" y:52]];
-    _aimSwitch = [self switchAtY:52 action:@selector(aimChanged:) on:FF_Aimbot]; [_panel addSubview:_aimSwitch];
-    [_panel addSubview:[self labelWithText:@"No Recoil" y:96]];
-    _recoilSwitch = [self switchAtY:96 action:@selector(recoilChanged:) on:FF_NoRecoil]; [_panel addSubview:_recoilSwitch];
-    [_panel addSubview:[self labelWithText:@"ESP" y:140]];
-    _espSwitch = [self switchAtY:140 action:@selector(espChanged:) on:FF_ESP]; [_panel addSubview:_espSwitch];
+    // Features
+    [_panel addSubview:[self createLabel:@"Aimbot" y:60]];
+    [_panel addSubview:[self createSwitch:60 action:@selector(aimChanged:) on:FF_Aimbot]];
+
+    [_panel addSubview:[self createLabel:@"No Recoil" y:110]];
+    [_panel addSubview:[self createSwitch:110 action:@selector(recoilChanged:) on:FF_NoRecoil]];
+
+    [_panel addSubview:[self createLabel:@"ESP" y:160]];
+    [_panel addSubview:[self createSwitch:160 action:@selector(espChanged:) on:FF_ESP]];
+    
+    [_panel addSubview:[self createLabel:@"Speed Hack" y:210]];
+    [_panel addSubview:[self createSwitch:210 action:@selector(speedChanged:) on:FF_SpeedHack]];
+    
+    [_panel addSubview:[self createLabel:@"Anti-Ban" y:260]];
+    [_panel addSubview:[self createSwitch:260 action:@selector(antiBanChanged:) on:FF_AntiBan]];
+
     [root.view addSubview:_panel];
 
     UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePan:)];
     [_fab addGestureRecognizer:pan];
-    _window.hidden = NO; [_window makeKeyAndVisible];
+
+    _window.hidden = NO;
+    [_window makeKeyAndVisible];
 }
 
-- (void)togglePanel { _panelVisible = !_panelVisible; _panel.hidden = !_panelVisible; }
-- (void)aimChanged:(UISwitch *)sender { FF_Aimbot = sender.isOn; }
+- (void)togglePanel {
+    _panelVisible = !_panelVisible;
+    _panel.hidden = !_panelVisible;
+}
+
+// Toggle Actions (This is where memory patching goes)
+- (void)aimChanged:(UISwitch *)sender { 
+    FF_Aimbot = sender.isOn; 
+    // Example: if(FF_Aimbot) { uint32_t patch = 0xD503201F; ff_write(ff_base() + 0x123456, &patch, 4); }
+}
 - (void)recoilChanged:(UISwitch *)sender { FF_NoRecoil = sender.isOn; }
 - (void)espChanged:(UISwitch *)sender { FF_ESP = sender.isOn; }
+- (void)speedChanged:(UISwitch *)sender { FF_SpeedHack = sender.isOn; }
+- (void)antiBanChanged:(UISwitch *)sender { FF_AntiBan = sender.isOn; }
+
 - (void)handlePan:(UIPanGestureRecognizer *)gesture {
     UIView *view = _window.rootViewController.view;
     CGPoint translation = [gesture translationInView:view];
     _fab.center = CGPointMake(_fab.center.x + translation.x, _fab.center.y + translation.y);
+    _panel.center = CGPointMake(_panel.center.x + translation.x, _panel.center.y + translation.y);
     [gesture setTranslation:CGPointZero inView:view];
 }
 @end
